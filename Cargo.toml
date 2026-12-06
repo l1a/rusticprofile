@@ -1,6 +1,6 @@
 [package]
 name = "rusticprofile"
-version = "0.2.69"
+version = "0.2.70"
 edition = "2024"
 authors = ["Ken Tobias"]
 description = "A local, per-machine scheduler and orchestrator for rustic backups"
@@ -66,7 +66,7 @@ nix = { version = "0.32.0", features = [
 # rusticprofile is `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`. Without it, a scheduled task that is
 # stopped kills the parent and leaves rustic writing to the repository.
 [target."cfg(windows)".dependencies]
-windows-sys = { version = "0.61.2", features = [
+windows-sys = { version = "0.101.0", features = [
     "Win32_Foundation",
     "Win32_Security",             # SECURITY_ATTRIBUTES, in CreateJobObjectW's signature
     "Win32_System_Console",       # FreeConsole, for `run --background`
