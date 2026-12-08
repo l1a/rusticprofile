@@ -42,6 +42,7 @@ jobs:
           python3 scripts/man_pages.py --self-test
           python3 scripts/man_pages.py --check
           python3 scripts/render_packaging.py --self-test
+          python3 scripts/build_deb.py --self-test
           python3 scripts/aur_check.py --self-test
           python3 scripts/aur_check.py
           python3 scripts/copr_check.py --self-test

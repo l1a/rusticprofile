@@ -33,6 +33,8 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 SENTINEL_RE = re.compile(r"@[A-Z0-9_]+@")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 VERSION_RE = re.compile(r"^[0-9]+(\.[0-9]+)+$")
+DEB_ARCHES = ("amd64", "arm64")
+DEB_SIZE_RE = re.compile(r"^[1-9][0-9]*$")
 
 MAINTAINER = "Ken Tobias <634380+l1a@users.noreply.github.com>"
 
@@ -47,11 +49,13 @@ class Target:
     needs_sha: bool
     what: str
     needs_scoop_shas: bool = False
+    needs_deb_fields: bool = False
 
 
 TARGETS = {
     "aur": Target("packaging/aur/PKGBUILD", True, "AUR PKGBUILD"),
     "copr": Target("packaging/copr/rusticprofile.spec", False, "COPR spec"),
+    "deb-control": Target("packaging/deb/control.in", False, "Debian control", needs_deb_fields=True),
     "brew": Target("packaging/homebrew/rusticprofile.rb", True, "Homebrew formula"),
     "scoop": Target("packaging/scoop/rusticprofile.json", False, "Scoop manifest", needs_scoop_shas=True),
 }
@@ -92,6 +96,30 @@ def validate_sha256(sha: str) -> str:
     if len(set(sha)) == 1:
         raise RenderError(f"sha256 is a single repeated character -- placeholder? {sha!r}")
     return sha
+
+
+def validate_deb_arch(arch: str) -> str:
+    if arch not in DEB_ARCHES:
+        raise RenderError(f"unsupported Debian arch {arch!r}; expected one of {DEB_ARCHES}")
+    return arch
+
+
+def validate_deb_installed_size(size: str | int) -> str:
+    s = str(size).strip()
+    if not DEB_SIZE_RE.match(s):
+        raise RenderError(f"deb Installed-Size must be a positive integer KiB value, got {size!r}")
+    return s
+
+
+def validate_deb_depends(depends: str) -> str:
+    s = depends.strip()
+    if not s:
+        raise RenderError("deb Depends must not be empty")
+    if any(ord(c) < 0x20 or ord(c) == 0x7F for c in s):
+        raise RenderError(f"deb Depends must be a single line with no control characters: {depends!r}")
+    if SENTINEL_RE.search(s):
+        raise RenderError(f"deb Depends must not contain sentinel tokens: {depends!r}")
+    return s
 
 
 def substitute(text: str, values: dict[str, str], *, what: str) -> str:
@@ -136,6 +164,9 @@ def render(
     sha256_arm64: str | None = None,
     root: Path = REPO_ROOT,
     stamp: str | None = None,
+    deb_arch: str | None = None,
+    deb_depends: str | None = None,
+    deb_installed_size: str | int | None = None,
 ) -> str:
     """Return the rendered text for `target` at `version`."""
     if target not in TARGETS:
@@ -145,6 +176,15 @@ def render(
 
     template = (root / spec.path).read_text(encoding="utf-8")
     values = {"VERSION": version}
+    if spec.needs_deb_fields:
+        if deb_arch is None or deb_depends is None or deb_installed_size is None:
+            raise RenderError(f"{spec.what} requires --deb-arch, --deb-depends, and --deb-installed-size")
+        values["ARCH"] = validate_deb_arch(deb_arch)
+        values["SHLIBS_DEPENDS"] = validate_deb_depends(deb_depends)
+        values["INSTALLED_SIZE"] = validate_deb_installed_size(deb_installed_size)
+    elif deb_arch is not None or deb_depends is not None or deb_installed_size is not None:
+        raise RenderError(f"{spec.what} does not accept --deb-* arguments")
+
     if spec.needs_scoop_shas:
         if sha256 is not None:
             raise RenderError(
@@ -216,6 +256,19 @@ def _self_test() -> int:
     copr = render("copr", "1.2.3", stamp="Mon Jan 05 2026")
     check("copr version", "\nVersion:        1.2.3\n" in copr, "rendered spec has no Version: 1.2.3")
     check("copr no sentinel", not SENTINEL_RE.search(copr), "sentinel survived")
+
+    deb_ctrl = render(
+        "deb-control",
+        "1.2.3",
+        deb_arch="amd64",
+        deb_depends="libc6 (>= 2.34)",
+        deb_installed_size=4567,
+    )
+    check("deb control version", "\nVersion: 1.2.3-1\n" in deb_ctrl, "rendered control missing Version")
+    check("deb control arch", "\nArchitecture: amd64\n" in deb_ctrl, "rendered control missing Architecture")
+    check("deb control size", "\nInstalled-Size: 4567\n" in deb_ctrl, "rendered control missing Installed-Size")
+    check("deb control depends", "\nDepends: libc6 (>= 2.34)\n" in deb_ctrl, "rendered control missing Depends")
+    check("deb control no sentinel", not SENTINEL_RE.search(deb_ctrl), "sentinel survived")
     newest = re.search(r"^%changelog\n\* [^\n]*- ([0-9.]+)-(\S+)$", copr, re.M)
     check(
         "copr changelog coherent",
@@ -244,6 +297,14 @@ def _self_test() -> int:
     refuses("partial sha scoop arm", lambda: render("scoop", "1.2.3", sha256_arm64=_SHA_ARM))
     refuses("single sha for scoop", lambda: render("scoop", "1.2.3", _SHA))
     refuses("scoop sha for aur", lambda: render("aur", "1.2.3", _SHA, sha256_x86_64=_SHA))
+    refuses("missing deb args", lambda: render("deb-control", "1.2.3"))
+    refuses("bad deb arch", lambda: render("deb-control", "1.2.3", deb_arch="i386", deb_depends="libc6", deb_installed_size=10))
+    refuses("empty deb depends", lambda: render("deb-control", "1.2.3", deb_arch="amd64", deb_depends="   ", deb_installed_size=10))
+    refuses("multiline deb depends", lambda: render("deb-control", "1.2.3", deb_arch="amd64", deb_depends="libc6\nfoo", deb_installed_size=10))
+    refuses("sentinel deb depends", lambda: render("deb-control", "1.2.3", deb_arch="amd64", deb_depends="@VERSION@", deb_installed_size=10))
+    refuses("zero deb size", lambda: render("deb-control", "1.2.3", deb_arch="amd64", deb_depends="libc6", deb_installed_size=0))
+    refuses("deb args on copr", lambda: render("copr", "1.2.3", deb_arch="amd64"))
+    refuses("sha on deb-control", lambda: render("deb-control", "1.2.3", _SHA, deb_arch="amd64", deb_depends="libc6", deb_installed_size=10))
     refuses("unknown target", lambda: render("nope", "1.2.3"))
     refuses("sentinel gone", lambda: substitute("pkgver=0.1.2\n", {"VERSION": "1.2.3"}, what="t"))
     refuses("unknown sentinel", lambda: substitute("a=@VERSION@ b=@WHAT@\n", {"VERSION": "1.2.3"}, what="t"))
@@ -274,6 +335,9 @@ def main() -> int:
     ap.add_argument("--sha256", help="sha256 of the release tarball (aur and brew)")
     ap.add_argument("--sha256-x86-64", help="sha256 of the Windows x86_64 binary (scoop)")
     ap.add_argument("--sha256-arm64", help="sha256 of the Windows arm64 binary (scoop)")
+    ap.add_argument("--deb-arch", choices=DEB_ARCHES, help="Debian architecture (deb-control only)")
+    ap.add_argument("--deb-depends", help="Depends list from dpkg-shlibdeps (deb-control only)")
+    ap.add_argument("--deb-installed-size", help="Installed-Size in KiB (deb-control only)")
     ap.add_argument("--out", help="write here instead of stdout")
     args = ap.parse_args()
 
@@ -292,6 +356,9 @@ def main() -> int:
             args.sha256,
             sha256_x86_64=args.sha256_x86_64,
             sha256_arm64=args.sha256_arm64,
+            deb_arch=args.deb_arch,
+            deb_depends=args.deb_depends,
+            deb_installed_size=args.deb_installed_size,
         )
     except RenderError as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -300,7 +367,8 @@ def main() -> int:
     if args.out:
         out = Path(args.out)
         out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(text, encoding="utf-8", newline="\n")
+        with out.open("w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
         print(f"rendered {TARGETS[args.target].what} -> {out}")
     else:
         sys.stdout.write(text)

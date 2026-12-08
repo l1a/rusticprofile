@@ -234,8 +234,21 @@ The XDG variables are honoured **on macOS and Windows too**, falling back to `~/
 cargo install rusticprofile
 ```
 
-That installs the binary only. The man page and shell completions come from the Arch, Fedora COPR
-or Homebrew packages, or from a checkout, all below.
+That installs the binary only. The man page and shell completions come from the GitHub
+Release `.rpm`/`.deb` packages, Arch (AUR), Fedora COPR, Homebrew, or from a checkout, all
+below.
+
+**Prebuilt `.rpm` and `.deb` packages (GitHub Releases)** — `.rpm` packages (AlmaLinux 9+, glibc 2.34+, `x86_64` and `aarch64`) and `.deb` packages (Ubuntu 22.04+, Debian 12+, glibc 2.35+, `amd64` and `arm64`) are attached to [the latest release](https://github.com/l1a/rusticprofile/releases/latest):
+
+```bash
+# Fedora, RHEL 9+, AlmaLinux, Rocky Linux
+sudo dnf install ./rusticprofile-<version>-1.<arch>.rpm
+
+# Debian 12+, Ubuntu 22.04+
+sudo apt install ./rusticprofile_<version>-1_<arch>.deb
+```
+
+Both install `/usr/bin/rusticprofile`, the man page, shell completions for bash, fish, zsh, and nushell, `README.md`, and licence metadata (declaring `Recommends: rustic`, so install `rustic` separately if not in your distro's repos).
 
 **On Arch Linux** — from the AUR, where it is maintained by this project:
 
@@ -246,8 +259,8 @@ paru -S rusticprofile        # or your AUR helper of choice
 **This is the shortest route that also brings the man page, completions and `rustic`.** The package
 declares `depends=('gcc-libs' 'rustic')`, so an AUR helper installs rustic from Arch's own
 repositories alongside it — the one route where the prerequisite box above does not apply. Its
-payload is the binary, the gzipped man page, `LICENSE`, `README.md`, and completions for bash, fish
-and zsh.
+payload is the binary, the gzipped man page, `LICENSE`, `README.md`, and completions for bash, fish,
+zsh, and nushell.
 
 It tracks the newest **released tag**, not `main`, so it can sit a release behind while the
 repository moves on — that is by design, not staleness. `pacman -Qi rusticprofile` against
@@ -260,7 +273,7 @@ sudo dnf copr enable kentobias/rusticprofile
 sudo dnf install rusticprofile
 ```
 
-The package installs the binary, man page, and completions for bash, fish, and zsh. It tracks the newest **released tag** on Fedora 44 and 45 (x86_64 and aarch64). Note that `rustic` is recommended but not packaged in Fedora's base repositories, so install rustic separately (e.g. via `cargo install rustic-rs`) if not already present.
+The package installs the binary, man page, and completions for bash, fish, zsh, and nushell. It tracks the newest **released tag** on Fedora 44 and 45 (x86_64 and aarch64). Note that `rustic` is recommended but not packaged in Fedora's base repositories, so install rustic separately (e.g. via `cargo install rustic-rs`) if not already present.
 
 **On macOS and Linux (Homebrew)** — from the project's tap:
 

@@ -1,0 +1,15 @@
+Package: rusticprofile
+Version: @VERSION@-1
+Section: admin
+Priority: optional
+Architecture: @ARCH@
+Maintainer: Ken Tobias <634380+l1a@users.noreply.github.com>
+Homepage: https://github.com/l1a/rusticprofile
+Installed-Size: @INSTALLED_SIZE@
+Depends: @SHLIBS_DEPENDS@
+Recommends: rustic
+Description: Local, per-machine scheduler and orchestrator for rustic backups
+ rusticprofile is a local, per-machine scheduler and orchestrator for rustic
+ backups. It manages systemd and launchd timer units, per-host job gating, run
+ sequencing, exit classification, and lock coordination, delegating backup
+ configuration to rustic's native TOML format.
