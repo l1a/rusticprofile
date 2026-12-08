@@ -22,6 +22,8 @@ FILES = {
     "cargo": "Cargo.toml",
     "pkgbuild": "packaging/aur/PKGBUILD",
     "spec": "packaging/copr/rusticprofile.spec",
+    "deb_control": "packaging/deb/control.in",
+    "deb_copyright": "packaging/deb/copyright",
     "formula": "packaging/homebrew/rusticprofile.rb",
     "scoop": "packaging/scoop/rusticprofile.json",
 }
@@ -137,6 +139,8 @@ def check_channels(meta: dict, texts: dict[str, str]) -> list[str]:
         ("PKGBUILD license", "pkgbuild", r"^license=\('([^']*)'\)", licence),
         ("spec Summary", "spec", r"^Summary:\s*(.+)$", summary),
         ("spec License", "spec", r"^License:\s*(.+)$", licence),
+        ("Debian control Description", "deb_control", r"^Description:\s*(.+)$", brew_desc),
+        ("Debian copyright License", "deb_copyright", r"^License:\s*(.+)$", licence),
         ("formula desc", "formula", r'^\s*desc\s+"([^"]*)"', brew_desc),
         ("formula license", "formula", r'^\s*license\s+"([^"]*)"', licence),
     ]
@@ -251,6 +255,8 @@ _TEXTS = {
     "cargo": '[package]\nname = "rusticprofile"\ndescription = "A local, per-machine scheduler and orchestrator for rustic backups"\nlicense = "GPL-3.0-or-later"\n',
     "pkgbuild": "pkgname=rusticprofile\npkgdesc=\"A local, per-machine scheduler and orchestrator for rustic backups\"\nlicense=('GPL-3.0-or-later')\n",
     "spec": "Name:           rusticprofile\nSummary:        A local, per-machine scheduler and orchestrator for rustic backups\nLicense:        GPL-3.0-or-later\n",
+    "deb_control": "Package: rusticprofile\nDescription: Local, per-machine scheduler and orchestrator for rustic backups\n Long desc.\n",
+    "deb_copyright": "Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/\nFiles: *\nLicense: GPL-3.0-or-later\n",
     "formula": 'class Rusticprofile < Formula\n  desc "Local, per-machine scheduler and orchestrator for rustic backups"\n  license "GPL-3.0-or-later"\nend\n',
     "scoop": '{\n  "description": "A local, per-machine scheduler and orchestrator for rustic backups",\n  "license": "GPL-3.0-or-later"\n}\n',
     "copr_description": "**rusticprofile** is a backup scheduler.\n\n* an item\n\n```\n    indented code is fine inside a fence\n```\n",
@@ -296,6 +302,8 @@ def _self_test() -> int:
     expect_problem("pkgdesc drift detected", "pkgbuild", "A local, per-machine", "A different", "PKGBUILD pkgdesc")
     expect_problem("spec Summary drift detected", "spec", "Summary:        A local", "Summary:        A different", "spec Summary")
     expect_problem("spec License drift detected", "spec", "License:        GPL-3.0-or-later", "License:        MIT", "spec License")
+    expect_problem("deb control Description drift detected", "deb_control", "Description: Local, per-machine", "Description: Different", "Debian control Description")
+    expect_problem("deb copyright License drift detected", "deb_copyright", "License: GPL-3.0-or-later", "License: MIT", "Debian copyright License")
     expect_problem("formula desc drift detected", "formula", 'desc "Local, per-machine', 'desc "Different', "formula desc")
     expect_problem("formula license drift detected", "formula", 'license "GPL-3.0-or-later"', 'license "MIT"', "formula license")
     expect_problem("Scoop description drift detected", "scoop", '"description": "A local', '"description": "A different', "Scoop description")

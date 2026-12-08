@@ -178,8 +178,12 @@ lint:
 # Alias for lint (cross-repo standard)
 clippy: lint
 
+# Verify scripts/build_deb.py offline unit tests
+deb-check:
+    @"{{PY}}" scripts/build_deb.py --self-test
+
 # Run strict checks (formatting, linting, golden argv files, man page, packaging and byte drift) as done in CI
-check: fmt-check lint standard-check golden-is-current man-check render-check aur-check copr-check brew-check scoop-check metadata-check text-check wip-check
+check: fmt-check lint standard-check golden-is-current man-check render-check deb-check aur-check copr-check brew-check scoop-check metadata-check text-check wip-check
     @echo "All checks passed."
 
 # Regenerate the golden argv files under tests/golden
