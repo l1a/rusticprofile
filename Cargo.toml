@@ -1,6 +1,6 @@
 [package]
 name = "rusticprofile"
-version = "0.2.71"
+version = "0.2.72"
 edition = "2024"
 authors = ["Ken Tobias"]
 description = "A local, per-machine scheduler and orchestrator for rustic backups"
@@ -35,7 +35,7 @@ clap_complete = "4.6"
 clap_complete_nushell = "4.6"
 anyhow = "1.0"
 owo-colors = "4.0"
-serde = { version = "1.0.229", features = ["derive"] }
+serde = { version = "1.0.230", features = ["derive"] }
 serde-saphyr = { version = "2.1.1", default-features = false, features = ["deserialize"] }
 toml = "1.1.4"
 dirs = "7.0.0"
