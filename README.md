@@ -238,7 +238,7 @@ That installs the binary only. The man page and shell completions come from the 
 Release `.rpm`/`.deb` packages, Arch (AUR), Fedora COPR, Homebrew, or from a checkout, all
 below.
 
-**Prebuilt `.rpm` and `.deb` packages (GitHub Releases)** — `.rpm` packages (AlmaLinux 9+, glibc 2.34+, `x86_64` and `aarch64`) and `.deb` packages (Ubuntu 22.04+, Debian 12+, glibc 2.35+, `amd64` and `arm64`) are attached to [the latest release](https://github.com/l1a/rusticprofile/releases/latest):
+**Prebuilt `.rpm` and `.deb` packages (GitHub Releases)** — `.rpm` packages (AlmaLinux 9+, glibc 2.34+, `x86_64` and `aarch64`) and `.deb` packages (Ubuntu 22.04+, Debian 12+, glibc 2.35+, `amd64` and `arm64`) are attached to [the latest release](https://github.com/l1a/rusticprofile/releases/latest), accompanied by `SHA256SUMS`:
 
 ```bash
 # Fedora, RHEL 9+, AlmaLinux, Rocky Linux
