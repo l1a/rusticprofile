@@ -367,6 +367,15 @@ jobs:
           pattern: release-assets-*
           merge-multiple: true
 
+      - name: Generate SHA256SUMS
+        working-directory: release
+        run: |
+          set -euo pipefail
+          rm -f SHA256SUMS
+          LC_ALL=C sha256sum -- * > ../SHA256SUMS
+          mv ../SHA256SUMS SHA256SUMS
+          cat SHA256SUMS
+
       - name: Create Release
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
         with:
@@ -385,6 +394,7 @@ jobs:
             release/rusticprofile-*.aarch64.rpm
             release/rusticprofile_*_amd64.deb
             release/rusticprofile_*_arm64.deb
+            release/SHA256SUMS
           generate_release_notes: true
 
       - name: Clean up rc pre-releases and prune old releases (keep 10)
