@@ -36,7 +36,7 @@ clap_complete_nushell = "4.6"
 anyhow = "1.0"
 owo-colors = "4.0"
 serde = { version = "1.0.230", features = ["derive"] }
-serde-saphyr = { version = "2.1.1", default-features = false, features = ["deserialize"] }
+serde-saphyr = { version = "3.0.0", default-features = false, features = ["deserialize"] }
 toml = "1.1.4"
 dirs = "7.0.0"
 jiff = "1.0.0"
