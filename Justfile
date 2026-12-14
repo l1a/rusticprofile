@@ -183,7 +183,12 @@ deb-check:
     @"{{PY}}" scripts/build_deb.py --self-test
 
 # Run strict checks (formatting, linting, golden argv files, man page, packaging and byte drift) as done in CI
-check: fmt-check lint standard-check golden-is-current man-check render-check deb-check aur-check copr-check brew-check scoop-check metadata-check text-check wip-check
+# Run offline helper self-tests for CI review reporting and Cursor quota filtering
+scripts-check:
+    @"{{PY}}" scripts/claude_review_report.py --self-test
+    @"{{PY}}" scripts/cursor_quota.py --self-test
+
+check: fmt-check lint standard-check golden-is-current man-check render-check deb-check aur-check copr-check brew-check scoop-check metadata-check scripts-check text-check wip-check
     @echo "All checks passed."
 
 # Regenerate the golden argv files under tests/golden
@@ -684,8 +689,9 @@ merge-pr:
         exit 1
     fi
 
+    PR_NUM=$(gh pr view --json number --jq .number)
     echo "Checking CI on this branch..."
-    STATES=$(gh pr view --json statusCheckRollup \
+    STATES=$(gh pr view "$PR_NUM" --json statusCheckRollup \
         --jq '[.statusCheckRollup[]? | select((.conclusion // .state // "") != "SKIPPED") | (.conclusion // .state // "")]' 2>/dev/null || echo '[]')
 
     if [ "$(printf '%s' "$STATES" | tr -d '[:space:]')" = "[]" ]; then
@@ -700,37 +706,33 @@ merge-pr:
         exit 1
     fi
     if echo "$STATES" | grep -qE 'FAILURE|TIMED_OUT|CANCELLED|ACTION_REQUIRED'; then
-        echo "Error: CI is not green on this branch:"
-        gh pr view --json statusCheckRollup \
-            --jq '.statusCheckRollup[]? | select((.conclusion // .state // "") != "SKIPPED" and (.conclusion // .state // "") != "SUCCESS") | "  \(.conclusion // .state // "UNKNOWN")  \(.name)"'
-        echo "Fix it, or merge deliberately with gh if you have a reason."
-        exit 1
-    fi
-    if ! printf '%s' "$STATES" | tr -d '[:space:]' | grep -qE '^\["(SUCCESS|NEUTRAL)"(,"(SUCCESS|NEUTRAL)")*\]$'; then
+        if ! gh pr view "$PR_NUM" --json statusCheckRollup \
+            | "{{PY}}" scripts/cursor_quota.py --check-failure-exempt --repo l1a/rusticprofile --sha "$LOCAL_HEAD" --pr "$PR_NUM"; then
+            echo "Error: CI is not green on this branch:"
+            gh pr view "$PR_NUM" --json statusCheckRollup \
+                --jq '.statusCheckRollup[]? | select((.conclusion // .state // "") != "SKIPPED" and (.conclusion // .state // "") != "SUCCESS") | "  \(.conclusion // .state // "UNKNOWN")  \(.name)"'
+            echo "Fix it, or merge deliberately with gh if you have a reason."
+            exit 1
+        fi
+    elif ! printf '%s' "$STATES" | tr -d '[:space:]' | grep -qE '^\["(SUCCESS|NEUTRAL)"(,"(SUCCESS|NEUTRAL)")*\]$'; then
         echo "Error: Not all checks concluded SUCCESS or NEUTRAL on this branch:"
-        gh pr view --json statusCheckRollup \
+        gh pr view "$PR_NUM" --json statusCheckRollup \
             --jq '.statusCheckRollup[]? | select((.conclusion // .state // "") != "SKIPPED" and (.conclusion // .state // "") != "SUCCESS" and (.conclusion // .state // "") != "NEUTRAL") | "  \(.conclusion // .state // "UNKNOWN")  \(.name)"'
         echo "Fix it, or merge deliberately with gh if you have a reason."
         exit 1
     fi
     echo "CI is green."
 
-    PR_NUM=$(gh pr view --json number --jq .number)
-    if ! UNRESOLVED=$(gh api graphql -F owner='l1a' -F name='rusticprofile' -F pr="$PR_NUM" \
-        -f query='query($owner: String!, $name: String!, $pr: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $pr) { reviewThreads(first: 100) { pageInfo { hasNextPage } nodes { isResolved } } latestReviews(first: 100) { pageInfo { hasNextPage } nodes { state } } comments(first: 100) { pageInfo { hasNextPage } nodes { author { login } } } } } }' \
-        --jq 'if .data.repository.pullRequest == null then error("missing pullRequest") else ([.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved == false)] | length) + ([.data.repository.pullRequest.latestReviews.nodes[] | select(.state == "CHANGES_REQUESTED")] | length) + ([.data.repository.pullRequest.comments.nodes[] | select((.author.login // "") | test("^(claude|cursor|github-advanced-security|codeql)"; "i"))] | length) + (if .data.repository.pullRequest.reviewThreads.pageInfo.hasNextPage or .data.repository.pullRequest.latestReviews.pageInfo.hasNextPage or .data.repository.pullRequest.comments.pageInfo.hasNextPage then 1 else 0 end) end') \
-        || ! [[ "$UNRESOLVED" =~ ^[0-9]+$ ]]; then
+    REVIEW_ARGS=(--check-reviews --pr "$PR_NUM")
+    if [ "${MERGE_ALLOW_COMMENTS:-}" = "1" ]; then
+        REVIEW_ARGS+=(--allow-comments)
+    fi
+    if ! REVIEW_JSON=$(gh api graphql -F owner='l1a' -F name='rusticprofile' -F pr="$PR_NUM" \
+        -f query='query($owner: String!, $name: String!, $pr: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $pr) { reviewThreads(first: 100) { pageInfo { hasNextPage } nodes { isResolved path line comments(first: 1) { nodes { author { login } body } } } } latestReviews(first: 100) { pageInfo { hasNextPage } nodes { state author { login } body } } comments(first: 100) { pageInfo { hasNextPage } nodes { author { login } body } } } } }'); then
         echo "Error: Could not query review/scanner feedback for PR #${PR_NUM}." >&2
         exit 1
     fi
-    if [ "${UNRESOLVED}" != "0" ] && [ "${MERGE_ALLOW_COMMENTS:-}" != "1" ]; then
-        echo "Error: PR #${PR_NUM} has ${UNRESOLVED} unaddressed review/scanner finding(s) (e.g. Claude Code Review, Cursor Bugbot, Cursor Security Agent, CodeQL):" >&2
-        gh api graphql -F owner='l1a' -F name='rusticprofile' -F pr="$PR_NUM" \
-            -f query='query($owner: String!, $name: String!, $pr: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $pr) { reviewThreads(first: 100) { nodes { isResolved path line comments(first: 1) { nodes { author { login } body } } } } latestReviews(first: 100) { nodes { state author { login } body } } comments(first: 100) { nodes { author { login } body } } } } }' \
-            --jq '((.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved == false) | "  - [thread:\(.comments.nodes[0].author.login // "?")] \(.path):\(.line // "?"): \((.comments.nodes[0].body // "") | split("\n")[0])"), (.data.repository.pullRequest.latestReviews.nodes[] | select(.state == "CHANGES_REQUESTED") | "  - [review:\(.author.login // "?")] CHANGES_REQUESTED: \((.body // "") | split("\n")[0])"), (.data.repository.pullRequest.comments.nodes[] | select((.author.login // "") | test("^(claude|cursor|github-advanced-security|codeql)"; "i")) | "  - [comment:\(.author.login // "?")] \((.body // "") | split("\n")[0])"))' >&2
-        echo "Inspect and address all findings first, or re-run with MERGE_ALLOW_COMMENTS=1 once verified." >&2
-        exit 1
-    fi
+    printf '%s' "$REVIEW_JSON" | "{{PY}}" scripts/cursor_quota.py "${REVIEW_ARGS[@]}"
 
     echo "Merging PR for branch $BRANCH..."
     gh pr merge --squash --delete-branch

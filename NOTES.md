@@ -67,7 +67,7 @@ Jobs emit ONLY `rustic -P <profile> <op>`, `--json` (on `backup`), `--name` per 
 
 ---
 
-## Current State (v0.2.74)
+## Current State (v0.2.75)
 
 *(Released version lives on GitHub Releases / crates.io / tags — never duplicated in prose.)*
 - **Built:** Milestones 1, 2, 3, 5 complete (M6 effectively delivered; Windows + Task Scheduler landed in `0.2.0`); M4 deferred by decision. Shipped on GitHub Releases (6 targets), crates.io, AUR, COPR, Homebrew, and Scoop.
@@ -138,5 +138,5 @@ Jobs emit ONLY `rustic -P <profile> <op>`, `--json` (on `backup`), `--name` per 
 - **Syncthing `.git` & `WIP.md`:** Never run git on two hosts simultaneously (`find . .git -name '*sync-conflict*'`; filter `git fsck` `dangling`/`bad sha1 file`; hash conflict copies before deleting; never trust stale chezmoi `--as-host` without `chezmoi update`).
 - **Identifier sweeps:** Always run word-boundary `git grep -nwE` across code, commit, and PR body.
 - **Duplicated state rots:** Point at the single authority instead of copying; update comparative claims ("the only route...") when adding options; rewrite `NOTES.md` cleanly rather than keeping superseded prose.
-- **CI & Claude Code Review hardening:** `claude-code-review.yml` isolates PR head under `.ci-review/head/` with `persist-credentials: false` on both checkouts, refuses cross-repo PRs, strips instruction/config files from head, pins `--model claude-opus-5-5` + `--permission-mode default` + `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` + `use_sticky_comment: false`, and restricts `--allowedTools` to inline comments only; interactive `claude.yml` pins `--permission-mode acceptEdits`.
+- **CI & Claude Code Review hardening:** `claude-code-review.yml` isolates PR head under `.ci-review/head/` with `persist-credentials: false` on both checkouts, refuses cross-repo PRs, strips instruction/config files from head, pins `--model claude-opus-5-5` + `--permission-mode default` + `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` + `use_sticky_comment: false`, restricts `--allowedTools` to inline comments only, cancels superseded PR runs (`concurrency`), skips draft PRs, and sets `continue-on-error: true` on the review step so `scripts/claude_review_report.py` (reading `outcome`, not `conclusion`) downgrades verified quota/rate-limit exhaustion (`is_error: true`) to a `::warning` while failing closed on all other errors; `just merge-pr` uses `scripts/cursor_quota.py` to exempt only verified Cursor quota notices and quota check failures. Interactive `claude.yml` pins `--permission-mode acceptEdits`.
 - *(Release, AUR, COPR, Homebrew, `Protect main`, `Claude Code Review`, and `Justfile` rules live in `docs/RELEASE.md` and `~/.agents/docs/ops/rust-ci-packaging.md`.)*
