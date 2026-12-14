@@ -17,7 +17,7 @@ Loaded on demand before tagging, publishing, updating packaging templates/metada
 - `main` requires a PR (0 approvals, no force-push/deletion) with required checks: `build (fedora-x64)`, `build (macos)`, `build (ubuntu-arm)`, `build (windows)`, and `audit`.
 - **Never require `full-test`, `build-release`, or `release`** (skipped on PRs), and **never add `paths:` filters to `rust.yml`/`security.yml`** (skipped required checks stall PRs at `Expected — waiting for status`).
 - **Tag only after post-merge `full-test` is green on that exact commit** (`full-test` runs the release-shaped containers + rustic-backed integration tests skipped on PRs). Verify `git rev-parse main^{tree}` equals the tested PR tip's tree.
-- **`Claude Code Review` (`claude-code-review.yml` + `.claude/commands/ci-code-review.md`):** Keep `CLAUDE_CODE_OAUTH_TOKEN` synced in Actions & Dependabot secrets; see `~/.agents/docs/ops/rust-ci-packaging.md` §1.
+- **`Claude Code Review` (`claude-code-review.yml` + `.claude/commands/ci-code-review.md`):** Keep `CLAUDE_CODE_OAUTH_TOKEN` synced in Actions & Dependabot secrets; concurrency cancels superseded PR runs, draft PRs are skipped, `scripts/claude_review_report.py` downgrades verified quota/rate-limit exhaustion to a `::warning` while failing closed on all other errors, and `just merge-pr` uses `scripts/cursor_quota.py` to exempt only verified Cursor quota notices and quota check failures. See `~/.agents/docs/ops/rust-ci-packaging.md` §1.
 
 ---
 
