@@ -10,9 +10,7 @@ on:
       - '.copr/**'
       - '.github/workflows/packaging.yml'
       - '.github/workflows/copr.yml'
-      - 'src/**'
-      - 'Cargo.toml'
-      - 'Cargo.lock'
+      - '.github/workflows/release.yml'
       - 'Justfile'
       - 'scripts/*_check.py'
       - 'scripts/render_packaging.py'
@@ -21,6 +19,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: packaging-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   metadata:
