@@ -18,105 +18,55 @@ permissions:
   contents: read
 
 jobs:
-  full-test:
-    runs-on: ${{ matrix.os }}
-    container: ${{ matrix.container }}
-    strategy:
-      matrix:
-        platform: [ubuntu-x64, ubuntu-arm, fedora-x64, fedora-arm, macos, windows, windows-arm]
-        include:
-          - platform: ubuntu-x64
-            os: ubuntu-latest
-            container: ubuntu:latest
-          - platform: ubuntu-arm
-            os: ubuntu-24.04-arm
-            container: ubuntu:latest
-          - platform: fedora-x64
-            os: ubuntu-latest
-            container: fedora:latest
-          - platform: fedora-arm
-            os: ubuntu-24.04-arm
-            container: fedora:latest
-          - platform: macos
-            os: macos-latest
-          - platform: windows
-            os: windows-latest
-          - platform: windows-arm
-            os: windows-11-arm
-
+  verify:
+    name: Verify tag, lints, and man page
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - name: Install system dependencies (Ubuntu Container)
-        if: startsWith(matrix.platform, 'ubuntu')
-        run: |
-          apt-get update
-          apt-get install -y git curl build-essential
-
-      - name: Install system dependencies (Fedora Container)
-        if: startsWith(matrix.platform, 'fedora')
-        run: dnf install -y git curl gcc make
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref || github.ref }}
 
-      - name: Install Rust toolchain (Ubuntu Container)
-        if: startsWith(matrix.platform, 'ubuntu')
-        run: |
-          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs -o /tmp/rustup-init.sh
-          sh /tmp/rustup-init.sh -y
-          echo "$HOME/.cargo/bin" >> $GITHUB_PATH
-          "$HOME/.cargo/bin/cargo" --version
-          "$HOME/.cargo/bin/rustc" --version
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          components: rustfmt, clippy
 
-      - name: Install Rust toolchain (Fedora Container)
-        if: startsWith(matrix.platform, 'fedora')
-        run: |
-          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs -o /tmp/rustup-init.sh
-          sh /tmp/rustup-init.sh -y
-          echo "$HOME/.cargo/bin" >> $GITHUB_PATH
-          "$HOME/.cargo/bin/cargo" --version
-          "$HOME/.cargo/bin/rustc" --version
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
 
-      - name: Install Rust toolchain (Host)
-        if: ${{ !matrix.container }}
-        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      - name: Tag matches Cargo.toml
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(python3 scripts/render_packaging.py --print-version)
+          tag="${GITHUB_REF_NAME#v}"
+          base="${tag%%-*}"
+          if [ "$base" != "$version" ]; then
+            echo "::error::tag ${GITHUB_REF_NAME} does not match Cargo.toml version ${version}"
+            exit 1
+          fi
+
+      - name: Cargo.lock and man page are up to date
+        run: |
+          cargo metadata --locked --format-version 1 > /dev/null
+          cargo install --locked mandown
+          python3 scripts/man_pages.py --self-test
+          python3 scripts/man_pages.py --check
 
       - name: Format check
         run: cargo fmt -- --check
 
       - name: Clippy
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy --locked --all-targets -- -D warnings
 
-      - name: Build (release)
-        run: cargo build --release --verbose
-
-      - name: Run tests (all features)
-        run: cargo test --all-features --verbose
-
-      - name: Golden argv files are current
-        shell: bash
-        run: |
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          RP_UPDATE_GOLDEN=1 cargo test --test cli_tests golden_ -q
-          status_out="$(git status --porcelain -- tests/golden)"
-          if [ -n "$status_out" ]; then
-            echo "::error::tests/golden is stale — run 'just golden' and commit the result"
-            git --no-pager diff -- tests/golden
-            git status --porcelain -- tests/golden
-            exit 1
-          fi
-
-      - name: Smoke test the binary
-        shell: bash
-        run: cargo run --release -- --completions bash > /dev/null
-
-  build-release:
-    needs: full-test
+  build-and-test:
+    name: Build and test (${{ matrix.platform }})
+    needs: verify
     runs-on: ${{ matrix.os }}
     container: ${{ matrix.container }}
+    timeout-minutes: 45
     strategy:
+      fail-fast: false
       matrix:
-        platform: [fedora-x64, fedora-arm, macos, windows, windows-arm]
+        platform: [fedora-x64, fedora-arm, windows, windows-arm]
         include:
           - platform: fedora-x64
             os: ubuntu-latest
@@ -126,9 +76,6 @@ jobs:
             os: ubuntu-24.04-arm
             container: fedora:latest
             artifact_name: release-assets-linux-arm64
-          - platform: macos
-            os: macos-latest
-            artifact_name: release-assets-macos-arm64
           - platform: windows
             os: windows-latest
             artifact_name: release-assets-windows-x86_64
@@ -145,12 +92,18 @@ jobs:
         with:
           ref: ${{ inputs.ref || github.ref }}
 
+      - name: Trust checkout directory (Fedora)
+        if: startsWith(matrix.platform, 'fedora')
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
       - name: Install Rust toolchain (Fedora)
         if: startsWith(matrix.platform, 'fedora')
         run: |
+          set -euo pipefail
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs -o /tmp/rustup-init.sh
-          sh /tmp/rustup-init.sh -y
-          echo "$HOME/.cargo/bin" >> $GITHUB_PATH
+          sh /tmp/rustup-init.sh -y --default-toolchain stable --profile minimal
+          rm -f /tmp/rustup-init.sh
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
           "$HOME/.cargo/bin/cargo" --version
           "$HOME/.cargo/bin/rustc" --version
 
@@ -158,21 +111,45 @@ jobs:
         if: ${{ !matrix.container }}
         uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
 
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+
       - name: Build release binary
-        run: cargo build --release --verbose
+        run: cargo build --locked --release --verbose
+
+      - name: Run tests (release, all features)
+        run: cargo test --locked --release --all-features --verbose
+
+      - name: Golden argv files are current
+        shell: bash
+        run: |
+          set -euo pipefail
+          RP_UPDATE_GOLDEN=1 cargo test --locked --release --test cli_tests golden_ -q
+          status_out="$(git status --porcelain -- tests/golden)"
+          if [ -n "$status_out" ]; then
+            echo "::error::tests/golden is stale — run 'just golden' and commit the result"
+            git --no-pager diff -- tests/golden
+            git status --porcelain -- tests/golden
+            exit 1
+          fi
+
+      - name: Smoke test release binary
+        shell: bash
+        run: cargo run --locked --release -- --completions bash > /dev/null
 
       - name: Prepare release assets
         shell: bash
         run: |
+          set -euo pipefail
           mkdir -p release
           case "${{ matrix.platform }}" in
-            fedora-x64)  cp target/release/rusticprofile release/rusticprofile-linux-x86_64 ;;
+            fedora-x64)
+              cp target/release/rusticprofile release/rusticprofile-linux-x86_64
+              cp docs/rusticprofile.1 release/
+              ;;
             fedora-arm)  cp target/release/rusticprofile release/rusticprofile-linux-arm64 ;;
-            macos)       cp target/release/rusticprofile release/rusticprofile-macos-arm64 ;;
             windows)     cp target/release/rusticprofile.exe release/rusticprofile-windows-x86_64.exe ;;
             windows-arm) cp target/release/rusticprofile.exe release/rusticprofile-windows-arm64.exe ;;
           esac
-          cp docs/rusticprofile.1 release/ || true
 
       - name: Upload release assets
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -182,9 +159,10 @@ jobs:
 
   package-rpm:
     name: Package RPM (${{ matrix.arch }})
-    needs: full-test
+    needs: verify
     runs-on: ${{ matrix.os }}
     container: almalinux:9
+    timeout-minutes: 45
     defaults:
       run:
         shell: bash
@@ -255,9 +233,10 @@ jobs:
 
   package-deb:
     name: Package DEB (${{ matrix.arch }})
-    needs: full-test
+    needs: verify
     runs-on: ${{ matrix.os }}
     container: ubuntu:22.04
+    timeout-minutes: 45
     defaults:
       run:
         shell: bash
@@ -350,7 +329,7 @@ jobs:
           path: release/*.deb
 
   release:
-    needs: [build-release, package-rpm, package-deb]
+    needs: [build-and-test, package-rpm, package-deb]
     runs-on: ubuntu-latest
     if: github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')
 
@@ -386,7 +365,6 @@ jobs:
           files: |
             release/rusticprofile-linux-x86_64
             release/rusticprofile-linux-arm64
-            release/rusticprofile-macos-arm64
             release/rusticprofile-windows-x86_64.exe
             release/rusticprofile-windows-arm64.exe
             release/rusticprofile.1

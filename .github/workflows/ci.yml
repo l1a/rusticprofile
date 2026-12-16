@@ -69,15 +69,13 @@ jobs:
       && github.event_name != 'push'
     strategy:
       matrix:
-        platform: [ubuntu-arm, fedora-x64, macos, windows]
+        platform: [ubuntu-arm, fedora-x64, windows]
         include:
           - platform: ubuntu-arm
             os: ubuntu-24.04-arm
           - platform: fedora-x64
             os: ubuntu-latest
             container: fedora:latest
-          - platform: macos
-            os: macos-latest
           - platform: windows
             os: windows-latest
 
@@ -88,7 +86,7 @@ jobs:
           dnf install -y git curl gcc make
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs -o /tmp/rustup-init.sh
           sh /tmp/rustup-init.sh -y
-          echo "$HOME/.cargo/bin" >> $GITHUB_PATH
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
           "$HOME/.cargo/bin/cargo" --version
           "$HOME/.cargo/bin/rustc" --version
 
@@ -136,14 +134,16 @@ jobs:
   full-test:
     runs-on: ${{ matrix.os }}
     container: ${{ matrix.container }}
+    timeout-minutes: 45
     if: >-
       (github.event_name == 'push' && github.ref_type == 'branch')
       || github.event_name == 'workflow_dispatch'
       || github.event_name == 'schedule'
 
     strategy:
+      fail-fast: false
       matrix:
-        platform: [ubuntu-x64, ubuntu-arm, fedora-x64, fedora-arm, macos, windows, windows-arm]
+        platform: [ubuntu-x64, ubuntu-arm, fedora-x64, fedora-arm, windows, windows-arm]
         include:
           - platform: ubuntu-x64
             os: ubuntu-latest
@@ -157,8 +157,6 @@ jobs:
           - platform: fedora-arm
             os: ubuntu-24.04-arm
             container: fedora:latest
-          - platform: macos
-            os: macos-latest
           - platform: windows
             os: windows-latest
           - platform: windows-arm
@@ -168,6 +166,7 @@ jobs:
       - name: Install system dependencies (Ubuntu Container)
         if: startsWith(matrix.platform, 'ubuntu')
         run: |
+          set -euo pipefail
           apt-get update
           apt-get install -y git curl build-essential
 
@@ -180,24 +179,30 @@ jobs:
       - name: Install Rust toolchain (Ubuntu Container)
         if: startsWith(matrix.platform, 'ubuntu')
         run: |
+          set -euo pipefail
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs -o /tmp/rustup-init.sh
-          sh /tmp/rustup-init.sh -y
-          echo "$HOME/.cargo/bin" >> $GITHUB_PATH
+          sh /tmp/rustup-init.sh -y --default-toolchain stable --profile minimal --component rustfmt,clippy
+          rm -f /tmp/rustup-init.sh
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
           "$HOME/.cargo/bin/cargo" --version
           "$HOME/.cargo/bin/rustc" --version
 
       - name: Install Rust toolchain (Fedora Container)
         if: startsWith(matrix.platform, 'fedora')
         run: |
+          set -euo pipefail
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs -o /tmp/rustup-init.sh
-          sh /tmp/rustup-init.sh -y
-          echo "$HOME/.cargo/bin" >> $GITHUB_PATH
+          sh /tmp/rustup-init.sh -y --default-toolchain stable --profile minimal --component rustfmt,clippy
+          rm -f /tmp/rustup-init.sh
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
           "$HOME/.cargo/bin/cargo" --version
           "$HOME/.cargo/bin/rustc" --version
 
       - name: Install Rust toolchain (Host)
         if: ${{ !matrix.container }}
         uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          components: rustfmt, clippy
 
       - name: Trust checkout directory (Container)
         if: matrix.container
@@ -209,19 +214,19 @@ jobs:
         run: cargo fmt -- --check
 
       - name: Clippy
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy --locked --all-targets -- -D warnings
 
       - name: Build (release)
-        run: cargo build --release --verbose
+        run: cargo build --locked --release --verbose
 
-      - name: Run tests (all features)
-        run: cargo test --all-features --verbose
+      - name: Run tests (release, all features)
+        run: cargo test --locked --release --all-features --verbose
 
       - name: Golden argv files are current
         shell: bash
         run: |
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          RP_UPDATE_GOLDEN=1 cargo test --test cli_tests golden_ -q
+          set -euo pipefail
+          RP_UPDATE_GOLDEN=1 cargo test --locked --release --test cli_tests golden_ -q
           status_out="$(git status --porcelain -- tests/golden)"
           if [ -n "$status_out" ]; then
             echo "::error::tests/golden is stale — run 'just golden' and commit the result"
@@ -232,4 +237,4 @@ jobs:
 
       - name: Smoke test the binary
         shell: bash
-        run: cargo run --release -- --completions bash > /dev/null
+        run: cargo run --locked --release -- --completions bash > /dev/null
