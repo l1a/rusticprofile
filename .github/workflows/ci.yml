@@ -69,15 +69,13 @@ jobs:
       && github.event_name != 'push'
     strategy:
       matrix:
-        platform: [ubuntu-arm, fedora-x64, macos, windows]
+        platform: [ubuntu-arm, fedora-x64, windows]
         include:
           - platform: ubuntu-arm
             os: ubuntu-24.04-arm
           - platform: fedora-x64
             os: ubuntu-latest
             container: fedora:latest
-          - platform: macos
-            os: macos-latest
           - platform: windows
             os: windows-latest
 
@@ -88,7 +86,7 @@ jobs:
           dnf install -y git curl gcc make
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs -o /tmp/rustup-init.sh
           sh /tmp/rustup-init.sh -y
-          echo "$HOME/.cargo/bin" >> $GITHUB_PATH
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
           "$HOME/.cargo/bin/cargo" --version
           "$HOME/.cargo/bin/rustc" --version
 
@@ -145,7 +143,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [ubuntu-x64, ubuntu-arm, fedora-x64, fedora-arm, macos, windows, windows-arm]
+        platform: [ubuntu-x64, ubuntu-arm, fedora-x64, fedora-arm, windows, windows-arm]
         include:
           - platform: ubuntu-x64
             os: ubuntu-latest
@@ -159,8 +157,6 @@ jobs:
           - platform: fedora-arm
             os: ubuntu-24.04-arm
             container: fedora:latest
-          - platform: macos
-            os: macos-latest
           - platform: windows
             os: windows-latest
           - platform: windows-arm

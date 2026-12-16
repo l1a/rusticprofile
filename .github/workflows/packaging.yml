@@ -168,13 +168,16 @@ jobs:
           echo "Both SRPMs match Cargo.toml ($version)"
 
   brew:
-    name: Homebrew Formula (macOS)
-    runs-on: macos-latest
+    name: Homebrew Formula
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - name: Checkout Code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+
+      - uses: Homebrew/actions/setup-homebrew@0b16b605ebbe8881267b416ec353d8c56db035f2 # main
 
       - name: Formula template is valid (offline)
         run: |
@@ -194,7 +197,7 @@ jobs:
           URL="https://github.com/l1a/rusticprofile/archive/refs/tags/${TAG}.tar.gz"
           echo "last released tag: $TAG"
           curl -sfL -o /tmp/src.tar.gz "$URL" || { echo "::error::cannot fetch $URL"; exit 1; }
-          SHA=$(shasum -a 256 /tmp/src.tar.gz | cut -d' ' -f1)
+          SHA=$(sha256sum /tmp/src.tar.gz | cut -d' ' -f1)
           echo "computed sha256: $SHA"
           python3 scripts/render_packaging.py --target brew --version "$VER" --sha256 "$SHA" \
             --out /tmp/rusticprofile.rb
@@ -213,6 +216,7 @@ jobs:
           set -euo pipefail
           brew tap-new --no-git local/test
           cp /tmp/rusticprofile.rb "$(brew --repository local/test)/Formula/rusticprofile.rb"
+          brew trust --formula local/test/rusticprofile
           echo "staged at $(brew --repository local/test)/Formula/rusticprofile.rb"
 
       - name: Install from source

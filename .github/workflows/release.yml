@@ -66,7 +66,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [fedora-x64, fedora-arm, macos, windows, windows-arm]
+        platform: [fedora-x64, fedora-arm, windows, windows-arm]
         include:
           - platform: fedora-x64
             os: ubuntu-latest
@@ -76,9 +76,6 @@ jobs:
             os: ubuntu-24.04-arm
             container: fedora:latest
             artifact_name: release-assets-linux-arm64
-          - platform: macos
-            os: macos-latest
-            artifact_name: release-assets-macos-arm64
           - platform: windows
             os: windows-latest
             artifact_name: release-assets-windows-x86_64
@@ -150,7 +147,6 @@ jobs:
               cp docs/rusticprofile.1 release/
               ;;
             fedora-arm)  cp target/release/rusticprofile release/rusticprofile-linux-arm64 ;;
-            macos)       cp target/release/rusticprofile release/rusticprofile-macos-arm64 ;;
             windows)     cp target/release/rusticprofile.exe release/rusticprofile-windows-x86_64.exe ;;
             windows-arm) cp target/release/rusticprofile.exe release/rusticprofile-windows-arm64.exe ;;
           esac
@@ -369,7 +365,6 @@ jobs:
           files: |
             release/rusticprofile-linux-x86_64
             release/rusticprofile-linux-arm64
-            release/rusticprofile-macos-arm64
             release/rusticprofile-windows-x86_64.exe
             release/rusticprofile-windows-arm64.exe
             release/rusticprofile.1
